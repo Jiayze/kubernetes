@@ -476,6 +476,87 @@ func TestDeclarativeValidateStatusUpdate(t *testing.T) {
 	}
 }
 
+func TestDeclarativeValidateStatusUpdateConditionObservedGeneration(t *testing.T) {
+	for _, apiVersion := range apiVersions {
+		ctx := genericapirequest.WithRequestInfo(genericapirequest.NewDefaultContext(), &genericapirequest.RequestInfo{
+			APIPrefix:         "api",
+			APIGroup:          "",
+			APIVersion:        apiVersion,
+			Resource:          "pods",
+			Subresource:       "status",
+			Name:              "foo",
+			IsResourceRequest: true,
+			Verb:              "update",
+		})
+		conditionPath := field.NewPath("status", "conditions")
+		tests := map[string]struct {
+			oldConditions []api.PodCondition
+			conditions    []api.PodCondition
+			expectedErrs  field.ErrorList
+		}{
+			"no conditions": {},
+			"zero and positive observed generations": {
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 0},
+					{Type: "example.com/Ready", Status: api.ConditionTrue, ObservedGeneration: 1},
+				},
+			},
+			"positive and zero observed generations": {
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 1},
+					{Type: "example.com/Ready", Status: api.ConditionTrue, ObservedGeneration: 0},
+				},
+			},
+			"duplicate condition types allowed": {
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 1},
+					{Type: api.PodReady, Status: api.ConditionFalse, ObservedGeneration: 0},
+				},
+			},
+			"negative system condition observed generation": {
+				oldConditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 1},
+				},
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: -1},
+				},
+				expectedErrs: field.ErrorList{
+					field.Invalid(conditionPath.Index(0).Child("observedGeneration"), int64(-1), "").WithOrigin("minimum").MarkAlpha(),
+				},
+			},
+			"negative observed generation in duplicate type": {
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 1},
+					{Type: api.PodReady, Status: api.ConditionFalse, ObservedGeneration: -1},
+				},
+				expectedErrs: field.ErrorList{
+					field.Invalid(conditionPath.Index(1).Child("observedGeneration"), int64(-1), "").WithOrigin("minimum").MarkAlpha(),
+				},
+			},
+			"negative custom condition observed generation": {
+				conditions: []api.PodCondition{
+					{Type: api.PodReady, Status: api.ConditionTrue, ObservedGeneration: 1},
+					{Type: "example.com/Ready", Status: api.ConditionTrue, ObservedGeneration: -1},
+				},
+				expectedErrs: field.ErrorList{
+					field.Invalid(conditionPath.Index(1).Child("observedGeneration"), int64(-1), "").WithOrigin("minimum").MarkAlpha(),
+				},
+			},
+		}
+
+		for name, tc := range tests {
+			t.Run(apiVersion+"/"+name, func(t *testing.T) {
+				oldObj := podtest.MakePod("foo")
+				oldObj.ResourceVersion = "1"
+				oldObj.Status.Conditions = tc.oldConditions
+				updateObj := oldObj.DeepCopy()
+				updateObj.Status.Conditions = tc.conditions
+				apitesting.VerifyUpdateValidationEquivalence(t, ctx, updateObj, oldObj, registry.StatusStrategy, tc.expectedErrs, apitesting.WithSubResources("status"))
+			})
+		}
+	}
+}
+
 func makePodVolumeHealthConditions(count int) []api.VolumeHealthCondition {
 	conditions := make([]api.VolumeHealthCondition, count)
 	for i := range conditions {
