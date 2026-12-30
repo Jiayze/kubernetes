@@ -4248,6 +4248,8 @@ message PodCondition {
 
   // observedGeneration if set, this represents the .metadata.generation that the pod condition was set based upon.
   // +optional
+  // +k8s:alpha(since: "1.39")=+k8s:optional
+  // +k8s:alpha(since: "1.39")=+k8s:minimum=0
   optional int64 observedGeneration = 7;
 
   // status is the status of the condition.
@@ -5200,6 +5202,7 @@ message PodStatus {
   // +patchStrategy=merge
   // +listType=map
   // +listMapKey=type
+  // +k8s:alpha(since: "1.39")=+k8s:optional
   repeated PodCondition conditions = 2;
 
   // A human readable message indicating details about why the pod is in this condition.

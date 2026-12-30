@@ -6449,7 +6449,7 @@ func validatePodConditions(conditions []core.PodCondition, fldPath *field.Path) 
 		core.PodInitialized)
 	for i, condition := range conditions {
 		if condition.ObservedGeneration < 0 {
-			allErrs = append(allErrs, field.Invalid(fldPath.Index(i).Child("observedGeneration"), condition.ObservedGeneration, "must be a non-negative integer"))
+			allErrs = append(allErrs, field.Invalid(fldPath.Index(i).Child("observedGeneration"), condition.ObservedGeneration, "must be a non-negative integer").WithOrigin("minimum").MarkCoveredByDeclarative())
 		}
 		if systemConditions.Has(condition.Type) {
 			continue
